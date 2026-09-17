@@ -1,0 +1,36 @@
+# SkinSaathi — Model Training Requirements
+# Install with: pip install -r requirements.txt
+# Recommended environment: Kaggle (free T4 GPU) or Google Colab
+
+# ── Core ML ──
+torch==2.2.2
+torchvision==0.17.2
+torchaudio==2.2.2
+
+# ── EfficientNet ──
+# torchvision includes EfficientNet-B0 natively via:
+# torchvision.models.efficientnet_b0(weights="IMAGENET1K_V1")
+# No separate package needed.
+
+# ── Data / EDA ──
+pandas==2.2.1
+numpy==1.26.4
+Pillow==10.3.0
+scikit-learn==1.4.2
+matplotlib==3.8.4
+seaborn==0.13.2
+
+# ── Image processing ──
+opencv-python==4.9.0.80
+albumentations==1.4.3       # Augmentation pipeline
+
+# ── Training utilities ──
+tqdm==4.66.2
+tensorboard==2.16.2         # Optional: track training curves
+
+# ── Notebook ──
+ipykernel==6.29.4
+ipywidgets==8.1.2
+
+# ── Kaggle API (for dataset download) ──
+kaggle==1.6.12

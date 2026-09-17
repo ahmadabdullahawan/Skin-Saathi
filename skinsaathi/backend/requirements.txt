@@ -1,0 +1,35 @@
+# SkinSaathi — Backend Requirements
+# Install with: pip install -r requirements.txt
+# Python 3.11+
+
+# ── Web framework ──
+fastapi==0.111.0
+uvicorn[standard]==0.29.0
+python-multipart==0.0.9     # For image file uploads
+
+# ── Data validation ──
+pydantic==2.7.1
+pydantic-settings==2.2.1
+
+# ── ML inference ──
+torch==2.2.2
+torchvision==0.17.2
+
+# ── Image processing ──
+Pillow==10.3.0
+opencv-python-headless==4.9.0.80   # headless = no GUI, suits server deploy
+
+# ── RAG — Vector DB ──
+chromadb==0.5.0
+
+# ── RAG — OpenAI ──
+openai==1.30.1
+
+# ── Web scraping (for ingest_rag.py) ──
+requests==2.31.0
+beautifulsoup4==4.12.3
+lxml==5.2.1
+
+# ── Utilities ──
+python-dotenv==1.0.1
+numpy==1.26.4

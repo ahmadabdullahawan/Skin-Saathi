@@ -1,0 +1,4 @@
+# Model checkpoints go here after training
+# efficientnet_ham10000.pt  — after Stage 1
+# efficientnet_final.pt     — after Stage 2 (copy to backend/data/model_weights/)
+# .pt files are git-ignored due to file size
