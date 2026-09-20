@@ -79,3 +79,10 @@ logs/
 *.tmp
 *.temp
 .cache/
+
+# ── KAGGLE CREDENTIALS ──
+kaggle.json
+.kaggle/
+
+# ── LOCAL DATA ARCHIVES ──
+*.zip

@@ -2,7 +2,7 @@
 
 **Confidence-Aware Skin Lesion Screening & Referral Assistant**
 
-> A Final Year Project — not a medical device. Screening support only.
+> Not a medical device. Screening support only.
 
 ---
 
@@ -19,7 +19,7 @@ A person uploads a photo of a skin lesion. SkinSaathi tells them:
 
 ## What Makes It Different From a Kaggle Notebook
 
-| Feature | Typical Student Project | SkinSaathi |
+| Feature | Typical Kaggle Notebook | SkinSaathi |
 |---|---|---|
 | Confidence handling | Forces a prediction every time | Abstains when not confident |
 | Explanation source | LLM makes things up | Retrieved from WHO / NCI / NHS only |
@@ -89,7 +89,7 @@ skinsaathi/
 │   │   └── analysis.ts           # TypeScript types for API response
 │   └── .env.example
 │
-├── docs/                         # Architecture diagrams, report assets
+├── docs/                         # Architecture diagrams and design assets
 │
 ├── .gitignore
 ├── PLAN.md                       # Full strategy, decisions, and rationale
@@ -177,7 +177,7 @@ Frontend runs at `http://localhost:3000`
 - HAM10000 is dermoscopic (professional dermatoscope), not smartphone photos
 - PAD-UFES-20 is Brazilian — skin tone distribution differs from Pakistani population
 - Fine-tuning on 2,298 images is limited — model may overfit on PAD classes
-- This is a student project, not a clinical tool
+- Not a clinical tool and not reviewed by dermatologists
 
 ---
 

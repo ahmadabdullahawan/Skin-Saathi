@@ -1,647 +1,280 @@
-# SkinSaathi — Project Plan & Decision Log
+# SkinSaathi: Project Plan (Portfolio Version)
 
-This document records every major technical decision, why it was made, and
-what the known trade-offs are. This is the living reference for the project.
-Update it when decisions change.
+> Instructions for Claude Code: read this whole file before doing anything. Work through the phases in order. Ask before deviating from a decision marked **[FIXED]**. Never commit datasets, model weights, `.env` files, or API keys.
 
 ---
 
-## 1. The Core Problem We Are Solving
+## 1. What This Project Is
 
-People in rural Pakistan have skin conditions they cannot easily get assessed
-because dermatologists are scarce outside major cities. They need a way to
-know: "Is this worth a doctor visit, and how urgently?"
+A web app that takes a phone photo of a skin lesion, plus a short history questionnaire, and returns **screening and referral guidance** for skin cancer and pre-cancer.
 
-SkinSaathi answers that question — it does not diagnose.
+**Framing [FIXED]:** "A prototype screening and referral pipeline for skin cancer triage, with a documented gap to real-world use in Pakistan." It is NOT a diagnostic device. The app never says "you have melanoma". It says "this pattern is associated with X, please see a dermatologist."
 
----
+**Output the user sees:**
+- Predicted lesion category and confidence, OR an explicit "not sure, please see a doctor" (abstention)
+- Urgency level (from the model output combined with the history answers)
+- Plain-language explanation grounded in retrieved medical sources
+- Warning signs for that lesion type
+- Sources cited
+- Fixed disclaimer, shown in English and Urdu
 
-## 2. What We Are Building (The Three Pillars)
-
-### Pillar 1 — Confidence-Aware Classification
-The model classifies a lesion image into one of the known classes. But if it
-is not confident enough, it abstains and tells the user to see a doctor
-instead of guessing. This is the core safety feature.
-
-### Pillar 2 — RAG-Grounded Explanation
-The explanation the user receives is generated only from retrieved text
-sourced from WHO, NCI, and NHS. The LLM (GPT-4o) is an explainer of those
-facts — it cannot add anything outside the retrieved chunks. No hallucination.
-
-### Pillar 3 — Safe Referral Language
-Output is always framed as referral guidance, never as a diagnosis:
-"This pattern is associated with X. See a dermatologist within 2 weeks."
-Never: "You have melanoma."
+**Portfolio goal:** rigorous and honest evaluation, visible safety design, a working deployed demo, and a clear README with limitations.
 
 ---
 
-## 3. Model Decisions
+## 2. Core Design Decisions [FIXED]
 
-### 3.1 Why EfficientNet-B0
+1. **Two-stage transfer learning** with EfficientNet-B0: HAM10000 (dermoscopic), then PAD-UFES-20 (smartphone photos).
+2. **Leakage-safe splits:** HAM10000 split by `lesion_id`, PAD-UFES-20 split by `patient_id`. Never random by image.
+3. **Calibrate before thresholding:** temperature scaling on the PAD-UFES-20 validation set, then choose the abstention threshold.
+4. **Abstention:** low confidence, or an out-of-scope image, leads to "see a doctor", never a guess.
+5. **History can only raise urgency, never lower it.**
+6. **Asymmetric referral:** for mel, bcc, scc, and akiec the output is NEVER "monitor at home", at any confidence.
+7. **RAG only explains.** It never chooses the urgency level. Urgency comes from the rule engine.
+8. **Privacy:** uploaded images are processed in memory and never stored. Say this in the UI.
 
-- Small (~5.3M parameters) — runs on Railway free tier CPU at inference time
-- Strong ImageNet pre-training — good feature extraction foundation
-- Compound scaling gives better accuracy-per-parameter than ResNet or VGG
-- Widely used in skin lesion literature — results are comparable/citable
-- torchvision includes it natively: `efficientnet_b0(weights="IMAGENET1K_V1")`
+---
 
-Rejected alternatives:
-- ResNet50: larger, slower, less efficient
-- MobileNetV2: slightly smaller but lower accuracy on medical images
-- Vision Transformer: overkill for this dataset size, harder to deploy
+## 3. Classes and Datasets
 
-### 3.2 Why NOT Load a Pre-existing HAM10000 Checkpoint
+### Final output classes (6)
 
-We searched HuggingFace for a clean EfficientNet-B0 checkpoint trained on
-HAM10000 with all 7 classes and proper lesion-ID-based splitting.
-No such checkpoint exists with verified training methodology.
-
-Available HuggingFace models on HAM10000:
-- `miloszkrawczyk/skin-lesion-classifier` — ResNet18, not EfficientNet
-- `syaha/skin_cancer_detection_model` — custom CNN, TensorFlow .h5, 73% accuracy, random split (data leakage risk)
-
-Decision: Train Stage 1 ourselves on Kaggle (free T4 GPU, ~2-3 hours).
-This gives us control over the split, class weighting, and training quality.
-It also means we can report honest metrics.
-
-### 3.3 Two-Stage Training Strategy
-
-**Stage 1: ImageNet → HAM10000**
-- Start from EfficientNet-B0 ImageNet weights (standard torchvision)
-- Fine-tune all layers on HAM10000
-- Split by lesion_id to prevent data leakage
-- Use weighted cross-entropy to handle 67% nv imbalance
-- Save checkpoint: `efficientnet_ham10000.pt`
-
-**Stage 2: HAM10000 → PAD-UFES-20**
-- Load `efficientnet_ham10000.pt`
-- Freeze all layers EXCEPT the last 3 MBConv blocks + classifier head
-- Fine-tune on PAD-UFES-20 (smartphone images) with LR = 1e-4
-- Use aggressive augmentation (small dataset = overfitting risk)
-- Save checkpoint: `efficientnet_final.pt`
-
-### 3.4 Why Freeze Most Layers in Stage 2
-
-PAD-UFES-20 has only 2,298 images. Training all layers on this would cause
-severe overfitting. The early EfficientNet layers have already learned general
-visual features (edges, textures, shapes) that transfer well. Only the later
-layers that learn task-specific decision boundaries need updating for the new
-image domain.
-
-Unfreezing the last 3 blocks + head means roughly 2-3M parameters are
-trainable in Stage 2 — a reasonable ratio for 2,298 images.
-
-### 3.5 The Domain Gap — Honest Assessment
-
-HAM10000 = dermoscopic (Austria/Australia, white skin, polarized light,
-10x magnification, subsurface structures visible)
-
-PAD-UFES-20 = smartphone (Brazil, mixed skin tones, ambient light, surface only)
-
-The fine-tuning will partially close the gap. It will not fully close it.
-Remaining limitations to document in the report:
-
-1. Early EfficientNet layers still encode dermoscopic texture patterns
-2. PAD-UFES-20 is Brazilian — Pakistani skin tone distribution is different
-3. No dataset perfectly represents "someone takes a photo on their couch"
-
-This is not hidden — it is stated clearly in the UI and the report.
-The two-stage approach is still significantly better than HAM10000 alone.
-
-### 3.6 Class Mapping Between Datasets
-
-| HAM10000 | PAD-UFES-20 | Decision |
+| Code | Meaning | Risk group |
 |---|---|---|
-| nv (nevus) | NEV | Direct map — same class |
-| mel (melanoma) | MEL | Direct map — same class |
-| bcc | BCC | Direct map — same class |
-| akiec | ACK (actinic keratosis) | Map — clinically equivalent |
-| bkl (benign keratosis) | SEK (seborrheic keratosis) | Map — close enough |
-| df (dermatofibroma) | — | Drop — only 1% of HAM, no PAD equivalent |
-| vasc (vascular) | — | Drop — only 1% of HAM, no PAD equivalent |
-| — | SCC (squamous cell carcinoma) | New class — add as 6th output or map to akiec |
+| NEV | Common mole | Benign |
+| SEK | Benign keratosis (seborrheic) | Benign |
+| ACK | Actinic keratosis | Pre-malignant |
+| BCC | Basal cell carcinoma | Malignant |
+| SCC | Squamous cell carcinoma | Malignant |
+| MEL | Melanoma | Malignant |
 
-SCC decision: Keep SCC as a distinct output. It is a genuine malignant class
-that matters clinically. The classifier head will be adjusted to support it.
+Plus an **ABSTAIN** outcome (not a trained class).
 
----
+### HAM10000 (Stage 1)
+- 10,015 dermoscopic images, 7 classes: nv, mel, bkl, bcc, akiec, vasc, df
+- Heavily imbalanced (nv is about 67%). Use class-weighted loss. Do not rely on accuracy.
+- Split by `lesion_id` (duplicates of the same lesion exist).
+- Source: Kaggle `kmader/skin-cancer-mnist-ham10000`
+- Stage 1 trains all 7 classes (more pretraining signal). df and vasc are dropped at Stage 2.
 
-## 4. RAG Decisions
+### PAD-UFES-20 (Stage 2)
+- 2,298 smartphone images, about 1,373 patients, 6 classes: NEV, MEL, BCC, SCC, ACK, SEK
+- Has clinical metadata (age, Fitzpatrick skin type, itch, bleed, grew, changed, cancer history)
+- Split by `patient_id`. Stratify by class where possible.
+- Source: Mendeley Data (free download). Check whether a Kaggle mirror exists, otherwise download manually and place in `model/data/pad_ufes_20/`.
+- Rare classes (MEL, SCC) have very few samples. Report confidence intervals and state that per-class numbers for these are unstable.
 
-### 4.1 Why RAG at All
-
-If we just prompt GPT-4o "explain melanoma to a patient", it will answer
-from its training data. That data may be:
-- Outdated
-- Hallucinated
-- Not citable
-
-In a medical context, every claim must have a source. RAG ensures the LLM
-only uses text we have pre-approved and can cite. The output is auditable.
-
-### 4.2 Knowledge Base Sources
-
-| Source | Why Chosen | License |
-|---|---|---|
-| WHO | Global authority, citable, public domain | Public domain |
-| NCI (US National Cancer Institute) | Patient-facing language, public domain | Public domain (US Gov) |
-| NHS (UK) | Clear "when to see a doctor" guidance | Open Government Licence |
-| DermNet NZ | Per-lesion clinical descriptions | ⚠️ Copyrighted — paraphrase only |
-
-DermNet NZ is copyrighted. We use short paraphrased summaries only.
-We do not copy text verbatim. This is documented in `scripts/ingest_rag.py`.
-
-### 4.3 Why ChromaDB, Not Qdrant
-
-Qdrant Cloud has a free tier that expires or has limits that would require
-payment for sustained use. ChromaDB:
-
-- 100% free, forever, no account needed
-- `pip install chromadb` — no Docker, no separate service
-- Runs embedded inside the FastAPI process
-- Persists to local disk — survives Railway restarts
-- Perfectly adequate for ~100 text chunks (our knowledge base is small)
-
-Qdrant is a better choice for millions of vectors. Our use case has ~100 chunks.
-ChromaDB is the right tool for this scale.
-
-### 4.4 Embedding Model
-
-Using OpenAI `text-embedding-3-small`:
-- We already have an OpenAI API key
-- Consistent embeddings for both ingestion and query time
-- Small, cheap ($0.02 per 1M tokens — our KB costs pennies to embed once)
-- No local model to manage or deploy
-
-### 4.5 LLM
-
-Using OpenAI GPT-4o:
-- Best instruction-following for structured output
-- We already have an API key
-- Strict system prompt prevents it from adding outside information
-- Cost per query is acceptable for a demo (~$0.01-0.02 per analysis)
+### Class mapping HAM to PAD
+nv to NEV, mel to MEL, bcc to BCC, akiec to ACK, bkl to SEK. df and vasc dropped. SCC exists only in PAD.
 
 ---
 
-## 5. Infrastructure Decisions
+## 4. Model Training
 
-### 5.1 Backend — FastAPI
+### Stage 1: HAM10000
+- EfficientNet-B0, ImageNet weights, 7-class head
+- LR 1e-3, up to 30 epochs, batch 32, AdamW, cosine schedule, early stopping on val macro F1
+- Weighted cross-entropy
+- Augmentation: flips, rotation, color jitter, random resized crop
+- Save best checkpoint to `model/checkpoints/stage1_best.pt`
+- **Gate:** check macro F1 and per-class recall on the HAM validation split. If weak, fix (class weights, augmentation, LR) before Stage 2.
 
-- Python — same language as the ML code, no context switching
-- Async support — handles multiple image uploads efficiently
-- Automatic OpenAPI docs at `/docs` — useful during development
-- Pydantic validation — catches bad inputs before they hit the model
-- Widely used in ML serving, good ecosystem
+### Stage 2: PAD-UFES-20
+- Load Stage 1 backbone, attach a fresh 6-class head
+- Freeze early layers. Train the last 3 MBConv blocks and the head.
+- LR 1e-4, up to 20 epochs, batch 16
+- Aggressive augmentation (brightness, contrast, blur, crop, rotation), since these are phone photos
+- Weighted loss or weighted sampling
+- Save to `model/checkpoints/stage2_best.pt`
 
-### 5.2 Frontend — Next.js
+### Calibration and abstention
+1. Fit a temperature scalar on the PAD validation logits. Save it with the checkpoint.
+2. Report a reliability diagram and ECE before and after calibration.
+3. Sweep confidence thresholds from 0.5 to 0.99 and plot coverage vs. accuracy.
+4. Choose the threshold that meets the target accuracy on attempted predictions. Do not tune it to make numbers look good. Report the abstention rate honestly.
+5. Store as `CONFIDENCE_THRESHOLD` in env config.
 
-- App Router (Next.js 14) — modern, file-based routing
-- TypeScript — catch type errors at build time, not runtime
-- Tailwind CSS — fast styling, no CSS files to manage
-- shadcn/ui — pre-built accessible components, no design work from scratch
-- Vercel — zero-config deployment, auto-deploys on push to main
+### Evaluation (report all)
+- Macro F1, per-class precision and recall (especially MEL, BCC, SCC)
+- Confusion matrix
+- ROC-AUC per class
+- Coverage vs. accuracy curve, abstention rate
+- Bootstrap confidence intervals
+- Calibration: reliability diagram and ECE
 
-### 5.3 Deployment
-
-| Service | What Runs There | Why |
-|---|---|---|
-| Vercel | Next.js frontend | Free, zero-config, global CDN |
-| Railway | FastAPI backend + model + ChromaDB | Free tier (500hrs/month), GitHub autodeploy, persistent volumes |
-
-Both have GitHub integration — push to main = automatic redeploy.
-No manual deployment steps after initial setup.
+### Extra stress tests
+- **Out-of-scope images:** rashes, fungal infections, blank skin, non-skin photos. Measure how often abstention fires. If it fails, report that as a limitation.
+- **Skin-tone evaluation:** Fitzpatrick17k and/or DDI (check access requirements), reported by skin tone, for the classes that overlap. A poor result is still a valid finding.
+- **Image quality check:** reject blurry, dark, or tiny images before inference.
 
 ---
 
-## 6. What We Are NOT Building
+## 5. History Questionnaire and Rule Engine
 
-These are explicitly out of scope. Mention them in the report as future work.
+Questions (yes/no or short choice, available in English and Urdu):
+1. Has it changed in size, shape, or color recently?
+2. Does it bleed, ooze, or not heal?
+3. Is it growing quickly?
+4. Does it itch or hurt?
+5. How long has it been there? (under 1 month / 1 to 6 months / over 6 months)
+6. Any previous skin cancer, or in your family?
+7. Age group. Long sun exposure (outdoor work)?
 
-| Skipped | Reason |
+### Urgency levels
+| Level | Meaning |
 |---|---|
-| Baseline CNN from scratch | Time waste — EfficientNet beats it immediately. Learning exercise, not a contribution. |
-| Multi-architecture comparison | EfficientNet-B0 is the right choice. Comparing 3 architectures wastes 2 weeks for no real insight. |
-| Urdu translation | Stretch goal. Only attempt after core English pipeline works and is deployed. |
-| Android app | Web demo is sufficient for FYP defense. Mobile is future work. |
-| Hospital system integration | Out of scope — web demo is the goal. |
-| Questionnaire/metadata fusion | Future work — adds complexity without clear benefit in this timeline. |
-| Training from ImageNet only (no HAM) | Always use the two-stage approach. ImageNet → HAM → PAD. |
+| 0 | Monitor. Recheck if it changes. |
+| 1 | See a doctor routinely (within about a month) |
+| 2 | See a dermatologist soon (within about 2 weeks) |
+| 3 | See a dermatologist as soon as possible |
+
+### Baseline level from the model
+- MEL: 3
+- SCC, BCC, ACK: 2
+- NEV, SEK (confident): 0
+- ABSTAIN: 2
+
+### History adjustment
+- Red flags: recent change, bleeding or non-healing, rapid growth, prior skin cancer or family history
+- 1 red flag: +1. Two or more: +2. Cap at 3.
+- **Never subtract.** Add a unit test that proves no combination of answers lowers the level.
+- Add a unit test that MEL, SCC, BCC, ACK can never output level 0.
+
+Rules must be plain, readable Python (no learned model), each rule traceable to a warning sign in the medical sources.
 
 ---
 
-## 7. Implementation Order
+## 6. RAG Explanation (Simplified)
 
-Phase 1 — Model (Week 1)
-  [ ] Set up Kaggle notebook
-  [ ] Download HAM10000 via Kaggle API
-  [ ] EDA: class distribution, image sizes, duplicate check (notebook 01)
-  [ ] Stage 1 training: EfficientNet-B0 on HAM10000 (notebook 03)
-  [ ] Download PAD-UFES-20 from Mendeley
-  [ ] EDA: PAD class distribution, image quality (notebook 02)
-  [ ] Stage 2 training: fine-tune on PAD-UFES-20 (notebook 04)
-  [ ] Calibrate abstention threshold (notebook 05)
-  [ ] Export efficientnet_final.pt + threshold value
+**Purpose:** generate a plain-language explanation of the predicted class, using only vetted text.
 
-Phase 2 — RAG Pipeline (Week 2)
-  [ ] Write scripts/ingest_rag.py: scrape WHO, NCI, NHS, DermNet
-  [ ] Chunk text, tag with source metadata
-  [ ] Embed with OpenAI text-embedding-3-small
-  [ ] Store in ChromaDB
-  [ ] Test retrieval: query per class, verify relevant chunks returned
-  [ ] Write services/llm.py: prompt template + GPT-4o call
-  [ ] End-to-end test: image → model → RAG → LLM → output
+- **Sources:** 3 collections, for example NCI, NHS, and one of DermNet or AAD. Check each site's terms before ingesting. Keep attribution and links.
+- **Ingestion (`scripts/ingest_rag.py`):** fetch pages, keep only clinically relevant paragraphs (appearance, warning signs, when to see a doctor), drop statistics and policy text, chunk, tag with `relevant_classes` and `source`, embed, store in ChromaDB.
+- **Embeddings:** OpenAI `text-embedding-3-small`
+- **Retrieval:** per class, query the highest-priority source first. Grade chunks with GPT-4o-mini as RELEVANT / PARTIAL / IRRELEVANT. If not enough relevant chunks, try the next source (maximum 3 tries). Use the best PARTIAL as fallback.
+- **Generation:** GPT-4o (or a cheaper model if quality is fine) writes the explanation from the accepted chunks ONLY. The prompt forbids diagnosis language, and the response must include the sources.
+- **Safety text:** referral advice, disclaimers, and urgency wording are fixed, pre-written strings (English and Urdu), not LLM-generated.
+- **Faithfulness check:** manually review 30 to 50 generated explanations against their retrieved chunks. Report the percentage that make no claims outside the chunks. This is a required deliverable.
+- **Fallback:** if RAG fails or the grader rejects everything, return a static pre-written description for the class.
 
-Phase 3 — Backend (Week 3, first half)
-  [ ] Write main.py with CORS and startup
-  [ ] Write routes/analyze.py
-  [ ] Write services/quality_check.py
-  [ ] Write services/classifier.py
-  [ ] Wire everything together
-  [ ] Test all endpoints locally
-
-Phase 4 — Frontend (Week 3, second half)
-  [ ] Set up Next.js project (npx create-next-app)
-  [ ] Build ImageUploader component
-  [ ] Build ResultCard component
-  [ ] Build ConfidenceBar, UrgencyBadge, SourcesList
-  [ ] Build DisclaimerBanner (always visible)
-  [ ] Connect to backend via api.ts
-
-Phase 5 — Deploy (End of Week 3)
-  [ ] Push to GitHub
-  [ ] Deploy backend to Railway
-  [ ] Deploy frontend to Vercel
-  [ ] Set all environment variables
-  [ ] Test full flow on live URLs
-
-Phase 6 — Polish + Evaluation + Report (Week 4)
-  [ ] Final evaluation metrics
-  [ ] UI polish and mobile responsiveness
-  [ ] Write report
-  [ ] Record demo video as backup
-  [ ] Buffer for things that break
+Classes covered: MEL, BCC, SCC, ACK, NEV, SEK.
 
 ---
 
-## 8. Evaluation Checklist (What the Report Must Include)
+## 7. Backend (FastAPI)
 
-- [ ] Macro F1-score on HAM10000 test set (Stage 1)
-- [ ] Per-class recall on HAM10000 (especially mel and bcc)
-- [ ] Macro F1-score after PAD fine-tune (Stage 2)
-- [ ] Per-class recall after fine-tune
-- [ ] Confusion matrices for both stages
-- [ ] Coverage vs accuracy plot (threshold selection justification)
-- [ ] Chosen abstention threshold and what it means
-- [ ] Abstention rate on test set
-- [ ] Qualitative examples of correct and incorrect predictions
-- [ ] Honest discussion of domain gap limitation
-- [ ] Honest discussion of PAD-UFES-20 skin tone limitation
+- `POST /analyze`: multipart image plus questionnaire JSON
+- Pipeline: quality check, preprocess, model inference, temperature scaling, abstention check, rule engine (urgency), RAG explanation, response
+- Response fields: `status` (predicted / abstained / rejected_image), `class`, `confidence`, `urgency_level`, `urgency_text_en`, `urgency_text_ur`, `explanation`, `warning_signs`, `sources`, `disclaimer`
+- Images are held in memory only. Nothing is written to disk or logged.
+- Config via env: `OPENAI_API_KEY`, `CONFIDENCE_THRESHOLD`, `MODEL_PATH`, `CORS_ORIGINS`
+- CPU inference. Keep the model small (EfficientNet-B0 is fine).
+- Deploy to Railway (or similar).
 
----
+## 8. Frontend (Next.js 14, TypeScript, Tailwind, shadcn/ui)
 
-## 9. Honest Limitations to State in Report and UI
-
-1. HAM10000 is dermoscopic. Real phone images look different. Fine-tuning
-   partially addresses this but does not eliminate the gap.
-
-2. PAD-UFES-20 is Brazilian. Pakistani skin tone distribution is not
-   represented in the training data. Accuracy on South Asian skin may differ.
-
-3. 2,298 fine-tuning images is a small dataset. There is overfitting risk
-   despite augmentation and frozen early layers.
-
-4. The confidence threshold is empirically chosen on our validation set.
-   It is not a clinically validated threshold.
-
-5. This is a student project. It has not been reviewed by dermatologists.
-   It is not a medical device.
-
-None of these are reasons to not build the project. They are reasons to be
-honest about what it is and what it is not.
+- Upload or camera capture, with client-side image compression
+- Questionnaire step, English/Urdu toggle with RTL support for Urdu
+- Result page: urgency badge, confidence bar (or an abstention message), explanation, warning signs, sources, persistent disclaimer
+- Mobile-first, works on low-end phones
+- Deploy to Vercel
 
 ---
 
-## 10. Agentic RAG Architecture (Updated Plan)
-
-### 10.1 Overview
-
-The RAG system is not a single flat vector store. It is an agent with tools,
-a grader, and a correction loop. This is based on the Corrective RAG (CRAG)
-pattern and is a genuine architectural contribution for this FYP.
+## 9. Repository Structure
 
 ```
-Model prediction: class + confidence
-        ↓
-RAG Agent receives: (class_name, confidence, top_k=3)
-        ↓
-Agent selects first source tool based on class
-        ↓
-Tool queries that source's ChromaDB collection
-        ↓
-Grader evaluates retrieved chunks:
-  - Are they about the predicted class specifically?
-  - Do they contain clinically useful info (symptoms, referral, warning signs)?
-  - Score: RELEVANT / PARTIALLY_RELEVANT / NOT_RELEVANT
-        ↓
-    RELEVANT              PARTIALLY_RELEVANT       NOT_RELEVANT
-        ↓                        ↓                      ↓
-  Accept chunks          Accept + call            Discard, call
-  pass to LLM            another tool             next tool
-                               ↓
-                         Re-grade new chunks
-                               ↓
-                    Combine best chunks across tools
-                               ↓
-                    Pass final chunks to GPT-4o
+skinsaathi/
+├── model/
+│   ├── src/            dataset.py, train_ham.py, train_pad.py, evaluate.py, calibrate.py, threshold.py
+│   ├── kaggle/         stage1 notebook or script + kernel-metadata.json
+│   ├── notebooks/      EDA and evaluation
+│   ├── checkpoints/    (git-ignored)
+│   ├── results/        metrics, plots, reliability diagrams
+│   └── data/           (git-ignored)
+├── backend/
+│   ├── main.py
+│   ├── routes/analyze.py
+│   ├── services/       quality_check, classifier, rules, rag, grader, agent, llm
+│   ├── content/        fixed English/Urdu safety text
+│   ├── scripts/ingest_rag.py
+│   └── tests/          test_rules.py (never-lower and never-monitor tests)
+├── frontend/
+├── docs/               MODEL_CARD.md, DEPLOYMENT_PATH.md, LIMITATIONS.md
+├── PLAN.md
+└── README.md
 ```
 
-### 10.2 ChromaDB Collections (One Per Source)
+---
 
-Each medical source is a separate ChromaDB collection. This is the "tool"
-concept — the agent calls a specific collection, not a flat global store.
+## 10. Order of Work
 
-```python
-collections = {
-    "who":     chroma.get_or_create_collection("who_skin_cancer"),
-    "nci":     chroma.get_or_create_collection("nci_skin_cancer"),
-    "nhs":     chroma.get_or_create_collection("nhs_melanoma"),
-    "dermnet": chroma.get_or_create_collection("dermnet_lesions"),
-}
+Each phase has a gate. Do not move past a gate that failed without telling me.
+
+**Phase 0: Setup.** Repo, `.gitignore`, virtual environment, Kaggle CLI configured (see section 11).
+**Phase 1: Data.** Download HAM10000 and PAD-UFES-20. EDA. Build the leakage-safe splits. Write tests that no `lesion_id` or `patient_id` appears in two splits.
+**Phase 2: Stage 1.** Train on Kaggle GPU, download the checkpoint. *Gate: macro F1 and per-class recall reviewed.*
+**Phase 3: Stage 2.** Fine-tune on PAD-UFES-20. Evaluate.
+**Phase 4: Calibration and abstention.** Temperature scaling, reliability diagram, threshold sweep. Run out-of-scope tests.
+**Phase 5 (can start in parallel from Phase 2):** Rule engine with unit tests. Questionnaire content in English and Urdu. RAG ingestion, grader, agent, and faithfulness review.
+**Phase 6: Skin-tone evaluation** on Fitzpatrick17k or DDI.
+**Phase 7: Integration.** Wire the model, rules, and RAG into FastAPI. End-to-end tests.
+**Phase 8: Frontend** and deployment.
+**Phase 9: Docs.** Model card, limitations, deployment-path document, README with results, and a short demo video.
+
+If something has to be cut, simplify the RAG first. Never cut the evaluation or the safety tests.
+
+---
+
+## 11. Kaggle Workflow
+
+Claude Code runs on the local machine. Training runs on a Kaggle GPU. They connect through the **Kaggle CLI**.
+
+**One-time setup**
+1. `pip install kaggle`
+2. On kaggle.com: Settings, API, create a token. Put the credentials where the CLI expects them (`%USERPROFILE%\.kaggle\kaggle.json` on Windows) or set the environment variables the Kaggle docs describe. Never commit or paste the key.
+3. Verify the account phone number on Kaggle (required for GPU and internet in notebooks).
+4. Accept the terms on the HAM10000 dataset page.
+
+**Data download (local)**
+```
+kaggle datasets download -d kmader/skin-cancer-mnist-ham10000 -p model/data/ham10000 --unzip
 ```
 
-Querying a collection = calling that tool:
-```python
-def tool_query_who(class_name: str, k: int = 3) -> list[Chunk]:
-    return collections["who"].query(
-        query_texts=[f"{class_name} skin lesion symptoms warning signs"],
-        n_results=k
-    )
-```
-
-The agent decides which tools to call and in what order based on the
-predicted class and what the grader returns.
-
-### 10.3 Knowledge Base — Class-Specific Chunking
-
-This is the critical part. We do NOT dump entire WHO/NCI pages into the
-vector store. We extract and keep ONLY content relevant to the 5 active classes.
-
-**The 5 classes the knowledge base covers:**
-
-| Class | Full Name | Reason Included |
-|---|---|---|
-| mel | Melanoma | Malignant — highest priority, most info in all sources |
-| bcc | Basal Cell Carcinoma | Malignant — well covered in WHO, NCI, NHS |
-| akiec | Actinic Keratosis | Pre-malignant — covered in NCI, DermNet |
-| nv | Melanocytic Nevus (mole) | Benign — important for "monitor at home" guidance |
-| bkl/SEK | Benign/Seborrheic Keratosis | Benign — distinguish from malignant look-alikes |
-
-**Classes NOT in the knowledge base:**
-- `df` (Dermatofibroma) — 1% of HAM, no good WHO/NCI coverage, model unreliable on it
-- `vasc` (Vascular Lesions) — 1% of HAM, poor source coverage
-- Both → abstention fallback: "Consult a dermatologist"
-
-### 10.4 Content Filtering Strategy (How We Cut Down the Sources)
-
-Each source page has relevant and irrelevant content mixed together.
-We filter aggressively during ingestion.
-
-**Step 1: URL selection (only pull pages about our classes)**
-
-```python
-SOURCE_URLS = {
-    "who": [
-        "https://www.who.int/news-room/questions-and-answers/item/radiation-skin-cancer",
-        # Only this page — not the entire WHO cancer section
-    ],
-    "nci": [
-        "https://www.cancer.gov/types/skin/patient/melanoma-treatment-pdq",
-        "https://www.cancer.gov/types/skin/patient/skin-treatment-pdq",  # BCC, SCC
-        "https://www.cancer.gov/types/skin",
-        # Specific patient pages only — not research/statistics pages
-    ],
-    "nhs": [
-        "https://www.nhs.uk/conditions/melanoma-skin-cancer/",
-        "https://www.nhs.uk/conditions/basal-cell-carcinoma/",
-        "https://www.nhs.uk/conditions/actinic-keratoses/",
-        # One page per condition — not NHS general cancer pages
-    ],
-    "dermnet": [
-        "https://dermnetnz.org/topics/melanoma",
-        "https://dermnetnz.org/topics/basal-cell-carcinoma",
-        "https://dermnetnz.org/topics/actinic-keratosis",
-        "https://dermnetnz.org/topics/seborrhoeic-keratosis",
-        "https://dermnetnz.org/topics/melanocytic-naevus",
-        # ⚠️ DermNet is copyrighted — paraphrase summaries only, no verbatim copy
-    ],
-}
-```
-
-**Step 2: Section filtering (keep only clinically useful sections)**
-
-After scraping a page, we keep paragraphs that contain at least one of these
-signal phrases — everything else is discarded before chunking:
-
-```python
-KEEP_SECTIONS = [
-    # Symptom / presentation
-    "symptoms", "signs", "appears", "looks like", "presents as",
-    "ABCDE", "asymmetry", "border", "colour", "diameter",
-    # Risk / urgency
-    "warning", "urgent", "see a doctor", "consult", "seek medical",
-    "risk", "risk factor", "sun exposure",
-    # Class names themselves
-    "melanoma", "basal cell", "actinic keratosis", "nevus", "mole",
-    "seborrheic keratosis", "benign keratosis",
-    # Referral language
-    "GP", "dermatologist", "specialist", "biopsy", "treatment",
-    "monitor", "watch", "check",
-]
-```
-
-Any paragraph with none of these phrases is dropped. This eliminates:
-- Global statistics paragraphs ("1.5 million cases per year worldwide...")
-- Policy paragraphs ("WHO recommends nations implement...")
-- Research methodology paragraphs
-- Navigation text and footers that slip past the HTML cleaner
-
-**Step 3: Tag each chunk with class label**
-
-Each chunk gets metadata so the grader can do class-specific filtering:
-
-```python
+**Training on Kaggle GPU**
+1. Write the training script to `model/kaggle/train_stage1.py`, with paths reading from `/kaggle/input/...` and saving outputs to `/kaggle/working/`.
+2. Write `model/kaggle/kernel-metadata.json`:
+```json
 {
-    "text": "Melanoma is a type of skin cancer...",
-    "source": "nci",
-    "source_url": "https://www.cancer.gov/...",
-    "relevant_classes": ["mel"],        # Which of our 5 classes this chunk covers
-    "content_type": "symptoms",         # symptoms / warning_signs / referral / general
+  "id": "YOUR_KAGGLE_USERNAME/skinsaathi-stage1",
+  "title": "skinsaathi-stage1",
+  "code_file": "train_stage1.py",
+  "language": "python",
+  "kernel_type": "script",
+  "is_private": true,
+  "enable_gpu": true,
+  "enable_internet": true,
+  "dataset_sources": ["kmader/skin-cancer-mnist-ham10000"]
 }
 ```
+3. Push: `kaggle kernels push -p model/kaggle`
+4. Poll: `kaggle kernels status YOUR_KAGGLE_USERNAME/skinsaathi-stage1`
+5. Download results: `kaggle kernels output YOUR_KAGGLE_USERNAME/skinsaathi-stage1 -p model/checkpoints/`
 
-### 10.5 The Grader
-
-The grader is a small GPT-4o-mini call (cheap, fast) that scores each
-retrieved chunk against the query context.
-
-```python
-GRADER_PROMPT = """
-You are evaluating whether a retrieved medical text chunk is relevant
-for explaining a skin lesion classification result to a patient.
-
-Predicted class: {class_name}
-Retrieved chunk: {chunk_text}
-Source: {source}
-
-Score this chunk on two criteria:
-1. CLASS_MATCH: Does this chunk specifically discuss {class_name}? (yes/no)
-2. USEFULNESS: Does it contain symptoms, warning signs, or referral guidance? (yes/no)
-
-Return JSON only:
-{{"class_match": true/false, "useful": true/false, "score": "RELEVANT" | "PARTIAL" | "IRRELEVANT"}}
-"""
-```
-
-Scoring logic:
-- `class_match=true AND useful=true` → RELEVANT — accept
-- `class_match=true AND useful=false` → PARTIAL — accept but call another tool
-- `class_match=false` → IRRELEVANT — discard, call next tool
-- Max 3 tool calls per query — if still not RELEVANT after 3, use best PARTIAL
-
-### 10.6 Agent Tool Calling Order
-
-The agent has a priority order for each class based on which source covers
-that class best:
-
-```python
-TOOL_PRIORITY = {
-    "mel":   ["nci", "nhs", "who", "dermnet"],   # NCI has best melanoma patient info
-    "bcc":   ["nhs", "nci", "dermnet", "who"],   # NHS has clear BCC guidance
-    "akiec": ["nci", "dermnet", "nhs", "who"],   # NCI/DermNet best for pre-malignant
-    "nv":    ["nhs", "dermnet", "nci", "who"],   # NHS good for "monitor at home"
-    "bkl":   ["dermnet", "nhs", "nci", "who"],   # DermNet best for keratosis types
-}
-```
-
-Agent flow in pseudocode:
-
-```python
-def agentic_rag(class_name: str, confidence: float) -> list[Chunk]:
-    tools = TOOL_PRIORITY[class_name]
-    accepted_chunks = []
-    calls_made = 0
-    max_calls = 3
-
-    for tool_name in tools:
-        if calls_made >= max_calls:
-            break
-        if len(accepted_chunks) >= 2:  # Have enough good chunks
-            break
-
-        chunks = query_collection(tool_name, class_name)
-        calls_made += 1
-
-        for chunk in chunks:
-            score = grader(class_name, chunk)
-            if score == "RELEVANT":
-                accepted_chunks.append(chunk)
-            elif score == "PARTIAL" and len(accepted_chunks) < 2:
-                accepted_chunks.append(chunk)
-            # IRRELEVANT: discard, continue to next tool
-
-    return accepted_chunks  # 2-3 high-quality, class-specific chunks
-```
-
-### 10.7 Final LLM Call
-
-Only after the grader has accepted chunks does GPT-4o get called:
-
-```python
-# LLM receives ONLY graded, accepted chunks
-# It cannot see rejected chunks
-# It is explicitly told the class and confidence
-
-FINAL_PROMPT = f"""
-You are a medical screening assistant explaining a skin lesion result.
-
-Predicted class: {class_name} (Confidence: {confidence:.0%})
-Graded medical context (use ONLY this — do not add outside information):
-
-{format_chunks(accepted_chunks)}
-
-Provide:
-1. What {class_name} generally looks like / means (2 sentences max)
-2. Warning signs specific to {class_name} (bullet list, max 4 points)
-3. Recommended next step (one of: monitor at home / see GP within a month /
-   see dermatologist within 2 weeks / see dermatologist urgently)
-4. Sources used (name + URL for each chunk)
-
-Never diagnose. Never say "you have {class_name}".
-Never add information not present in the context above.
-"""
-```
-
-### 10.8 Why This is Better Than Simple RAG
-
-| Simple RAG | Agentic RAG (this design) |
-|---|---|
-| One flat collection queried | Separate collection per source (tool) |
-| Returns top-k by vector similarity | Returns chunks graded as RELEVANT to the specific class |
-| No feedback loop | Loops back to call another tool if chunks are poor |
-| LLM may hallucinate from weak retrieval | LLM only sees grader-accepted chunks |
-| No source prioritization | Source priority tuned per class |
-| Whole pages dumped in | Only class-relevant sections stored |
-
-### 10.9 Cost Estimate
-
-Per user query:
-- Embedding query: ~$0.00001 (negligible)
-- Grader calls (GPT-4o-mini, ~100 tokens each, max 3): ~$0.001
-- Final GPT-4o call (~800 tokens): ~$0.008
-- **Total per query: ~$0.01**
-
-Ingestion (one-time):
-- Embedding ~100 filtered chunks: ~$0.002 total
-- **One-time cost: pennies**
+Internet must be enabled in the kernel so torchvision can download the ImageNet weights. Watch Kaggle's weekly GPU quota.
 
 ---
 
-## 11. RAG Implementation Order
+## 12. Honest Limitations (state in README, model card, and UI)
 
-After the model is working (Phase 1 complete):
+1. HAM10000 is dermoscopic. Phone photos look different. Fine-tuning reduces this gap but does not remove it.
+2. Neither dataset represents Pakistani skin tones well. Skin-tone results are reported separately.
+3. PAD-UFES-20 is small, and MEL and SCC counts are very low, so per-class metrics have wide confidence intervals.
+4. The model covers skin cancer and pre-cancer only. It does NOT cover the conditions most common in Pakistan (fungal infections, scabies, eczema, cutaneous leishmaniasis). Such images may be mislabeled. Abstention on these is tested but not guaranteed.
+5. The confidence threshold is chosen empirically, not clinically validated.
+6. Self-reported history is noisy, and the rules are based on published warning signs, not clinical trials.
+7. This is a portfolio prototype. It has not been reviewed by dermatologists and is not a medical device.
 
-```
-Step 1: Write ingest_rag.py
-  - Fetch each URL from SOURCE_URLS
-  - Clean HTML (remove nav, footer, tables of statistics)
-  - Filter paragraphs by KEEP_SECTIONS keywords
-  - Tag each paragraph with relevant_classes + content_type
-  - Chunk into ~300 word pieces with 50-word overlap
-  - Embed with OpenAI text-embedding-3-small
-  - Store in separate ChromaDB collection per source
+## 13. Path to Real Deployment (goes in `docs/DEPLOYMENT_PATH.md`)
 
-Step 2: Write services/rag.py
-  - Implement query_collection(source, class_name) for each tool
-  - Implement TOOL_PRIORITY routing
-
-Step 3: Write services/grader.py
-  - Implement GPT-4o-mini grader call
-  - Parse JSON score response
-  - Return RELEVANT / PARTIAL / IRRELEVANT
-
-Step 4: Write services/agent.py
-  - Implement the agentic_rag() loop
-  - Tool calling order + early exit conditions
-  - Fallback if all tools return IRRELEVANT
-
-Step 5: Write services/llm.py
-  - Build final prompt with accepted chunks
-  - Call GPT-4o
-  - Parse structured response
-
-Step 6: Test the full pipeline
-  - Test each class with the agent
-  - Verify grader is correctly scoring chunks
-  - Check that irrelevant chunks are actually being discarded
-  - Verify sources are cited in the final output
-```
+A short document, not code. Cover: dermatologist-in-the-loop review, collection of local Pakistani data with ethics approval, a condition list set by clinicians, Urdu and audio for low-literacy users, low-bandwidth or WhatsApp delivery, health-worker-assisted photo capture, privacy and consent, DRAP regulatory review, and prospective validation before real use.
