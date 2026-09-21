@@ -1,0 +1,176 @@
+{
+  "run": "stage2_v2",
+  "split": "test",
+  "photos": 219,
+  "patients": 137,
+  "temperature": 1.6375,
+  "threshold": 0.75,
+  "point": {
+    "macro_F1": 0.6306807876667961,
+    "accuracy": 0.6986301369863014,
+    "coverage": 0.4520547945205479,
+    "accuracy_on_answered": 0.8181818181818182,
+    "cancer_called_benign_when_answered": 1,
+    "recall_ACK": 0.7625,
+    "recall_BCC": 0.7294117647058823,
+    "recall_MEL": 0.8,
+    "recall_NEV": 0.6111111111111112,
+    "recall_SCC": 0.3125,
+    "recall_SEK": 0.6666666666666666
+  },
+  "ci95_patient_bootstrap": {
+    "macro_F1": {
+      "low": 0.4969947946001842,
+      "high": 0.7092841376033303,
+      "valid_resamples": 2000
+    },
+    "accuracy": {
+      "low": 0.6284373223999351,
+      "high": 0.7660703363914372,
+      "valid_resamples": 2000
+    },
+    "coverage": {
+      "low": 0.3772630196436729,
+      "high": 0.5233654802147544,
+      "valid_resamples": 2000
+    },
+    "accuracy_on_answered": {
+      "low": 0.7280701754385965,
+      "high": 0.9069827379525293,
+      "valid_resamples": 2000
+    },
+    "cancer_called_benign_when_answered": {
+      "low": 0.0,
+      "high": 3.0,
+      "valid_resamples": 2000
+    },
+    "recall_ACK": {
+      "low": 0.65,
+      "high": 0.8571428571428571,
+      "valid_resamples": 2000
+    },
+    "recall_BCC": {
+      "low": 0.625,
+      "high": 0.8333333333333334,
+      "valid_resamples": 2000
+    },
+    "recall_MEL": {
+      "low": 0.0,
+      "high": 1.0,
+      "valid_resamples": 1973
+    },
+    "recall_NEV": {
+      "low": 0.2857142857142857,
+      "high": 0.8823529411764706,
+      "valid_resamples": 2000
+    },
+    "recall_SCC": {
+      "low": 0.0,
+      "high": 0.6666666666666666,
+      "valid_resamples": 2000
+    },
+    "recall_SEK": {
+      "low": 0.4,
+      "high": 0.9,
+      "valid_resamples": 2000
+    }
+  },
+  "per_class_no_abstention": {
+    "ACK": {
+      "precision": 0.8133333333333334,
+      "recall": 0.7625,
+      "f1": 0.7870967741935484,
+      "photos": 80
+    },
+    "BCC": {
+      "precision": 0.7654320987654321,
+      "recall": 0.7294117647058823,
+      "f1": 0.7469879518072289,
+      "photos": 85
+    },
+    "MEL": {
+      "precision": 0.6666666666666666,
+      "recall": 0.8,
+      "f1": 0.7272727272727273,
+      "photos": 5
+    },
+    "NEV": {
+      "precision": 0.7333333333333333,
+      "recall": 0.6111111111111112,
+      "f1": 0.6666666666666666,
+      "photos": 18
+    },
+    "SCC": {
+      "precision": 0.20833333333333334,
+      "recall": 0.3125,
+      "f1": 0.25,
+      "photos": 16
+    },
+    "SEK": {
+      "precision": 0.5555555555555556,
+      "recall": 0.6666666666666666,
+      "f1": 0.6060606060606061,
+      "photos": 15
+    }
+  },
+  "roc_auc_ovr": {
+    "ACK": 0.8989658273381296,
+    "BCC": 0.87928007023705,
+    "MEL": 0.9962616822429906,
+    "NEV": 0.9423714759535655,
+    "SCC": 0.7361453201970443,
+    "SEK": 0.9539215686274509
+  },
+  "ece_before_temperature": 0.12979498723326205,
+  "ece_after_temperature": 0.045398601386100745,
+  "confusion_matrix_rows_true_cols_pred": {
+    "ACK": {
+      "ACK": 61,
+      "BCC": 9,
+      "MEL": 0,
+      "NEV": 0,
+      "SCC": 6,
+      "SEK": 4
+    },
+    "BCC": {
+      "ACK": 10,
+      "BCC": 62,
+      "MEL": 2,
+      "NEV": 0,
+      "SCC": 11,
+      "SEK": 0
+    },
+    "MEL": {
+      "ACK": 0,
+      "BCC": 0,
+      "MEL": 4,
+      "NEV": 0,
+      "SCC": 0,
+      "SEK": 1
+    },
+    "NEV": {
+      "ACK": 0,
+      "BCC": 3,
+      "MEL": 0,
+      "NEV": 11,
+      "SCC": 1,
+      "SEK": 3
+    },
+    "SCC": {
+      "ACK": 4,
+      "BCC": 7,
+      "MEL": 0,
+      "NEV": 0,
+      "SCC": 5,
+      "SEK": 0
+    },
+    "SEK": {
+      "ACK": 0,
+      "BCC": 0,
+      "MEL": 0,
+      "NEV": 4,
+      "SCC": 1,
+      "SEK": 10
+    }
+  }
+}

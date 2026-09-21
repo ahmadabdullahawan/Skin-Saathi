@@ -1,0 +1,12 @@
+{
+  "temperature": 1.6375,
+  "val_photos": 245,
+  "accuracy_unchanged": 0.6898,
+  "nll_before": 0.9638,
+  "nll_after": 0.8671,
+  "ece_before": 0.15,
+  "ece_after_in_sample": 0.0526,
+  "ece_after_cross_validated": 0.0564,
+  "mean_confidence_before": 0.7914,
+  "mean_confidence_after": 0.6694
+}
