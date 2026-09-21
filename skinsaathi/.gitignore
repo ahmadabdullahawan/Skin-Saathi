@@ -7,9 +7,9 @@ model/data/ham10000/
 model/data/pad_ufes_20/
 
 # ── MODEL CHECKPOINTS (large binary files) ──
-model/checkpoints/*.pt
-model/checkpoints/*.pth
-model/checkpoints/*.bin
+model/checkpoints/**/*.pt
+model/checkpoints/**/*.pth
+model/checkpoints/**/*.bin
 backend/data/model_weights/*.pt
 backend/data/model_weights/*.pth
 
