@@ -1,0 +1,14 @@
+{
+  "id": "abdullahahmad14301/skinsaathi-stage1",
+  "title": "skinsaathi-stage1",
+  "code_file": "train_stage1.py",
+  "language": "python",
+  "kernel_type": "script",
+  "is_private": true,
+  "enable_gpu": true,
+  "enable_internet": true,
+  "dataset_sources": [
+    "kmader/skin-cancer-mnist-ham10000",
+    "abdullahahmad14301/skinsaathi-splits"
+  ]
+}

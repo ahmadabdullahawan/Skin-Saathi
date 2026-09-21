@@ -1,0 +1,25 @@
+best epoch 12  val macro F1 0.6102
+
+              precision    recall  f1-score   support
+
+         ACK      0.807     0.753     0.779        89
+         BCC      0.768     0.692     0.728        91
+         MEL      0.667     0.500     0.571         4
+         NEV      0.524     0.786     0.629        14
+         SCC      0.208     0.294     0.244        17
+         SEK      0.688     0.733     0.710        30
+
+    accuracy                          0.694       245
+   macro avg      0.610     0.626     0.610       245
+weighted avg      0.718     0.694     0.703       245
+
+confusion matrix (rows = true, cols = predicted)
+     ACK  BCC  MEL  NEV  SCC  SEK
+ACK   67    9    0    2    4    7
+BCC   11   63    0    1   14    2
+MEL    0    1    2    1    0    0
+NEV    1    1    0   11    0    1
+SCC    3    8    0    1    5    0
+SEK    1    0    1    5    1   22
+
+note: MEL has only 4 val photos, so its numbers are unstable
