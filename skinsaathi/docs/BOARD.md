@@ -25,6 +25,7 @@ Model phase is **finished**. Next up is the rest of the app, starting with the r
 | 4. Calibration | Temperature scaling | T = 1.6375; ECE 0.150 to 0.053 | `model/src/calibrate.py` |
 | 4. Abstention | Threshold sweep and choice | **0.75** | `model/src/threshold.py`, `backend/.env.example` |
 | 4. Final test | One-shot sealed test | Macro F1 **0.631**, 81.8% right when answering | `model/src/evaluate.py`, `model/results/stage2_v2/` |
+| 5. Publish | Model phase pushed to GitHub | Merged a web-created root `README.md`; no conflicts | branch `main` |
 
 ## Next
 
@@ -39,7 +40,7 @@ Model phase is **finished**. Next up is the rest of the app, starting with the r
 | 7 | Model card and honest limitations in README | See the limits table below. |
 | 8 | Fix README file layout | It lists files (`train_ham.py`, `train_pad.py`) that do not match what was built. |
 | 9 | Report results by skin tone | PLAN.md limitation 2. PAD-UFES-20 has a Fitzpatrick column, but it is blank for 35% of rows. |
-| 10 | Push commits to GitHub | 3 commits are local only. Needs the user's go-ahead. |
+| 10 | Decide which README is the real one | GitHub now has two: a root `README.md` (created in the web editor, 188 lines) and `skinsaathi/README.md` (out of date, see task 8). |
 
 ## Later, only if time allows
 

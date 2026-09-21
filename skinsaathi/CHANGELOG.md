@@ -6,7 +6,10 @@ Dates are when the work was done. For the reasoning see [docs/DECISIONS.md](docs
 ## [Unreleased]
 
 ### Added
-- Project board, decision log and this changelog (`docs/BOARD.md`, `docs/DECISIONS.md`, `CHANGELOG.md`).
+- Project board, decision log and this changelog (`docs/BOARD.md`, `docs/DECISIONS.md`, `CHANGELOG.md`; commit 92c1245).
+
+### Changed
+- Pushed the model phase to GitHub. The remote already had a web-created root `README.md` (b590765); merged it in (12ea9ae) with no conflicts.
 
 ## 2026-09-21: Model phase (commits b59dae8, 96761ff, 5e53d25)
 
