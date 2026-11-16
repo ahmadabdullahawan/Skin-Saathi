@@ -7,6 +7,7 @@ Dates are when the work was done. For the reasoning see [docs/DECISIONS.md](docs
 
 ### Added
 - Project board, decision log and this changelog (`docs/BOARD.md`, `docs/DECISIONS.md`, `CHANGELOG.md`; commit 92c1245).
+- `backend/services/rules.py`: the urgency rule engine (model class + questionnaire red flags -> urgency level 0-3), plus `backend/tests/test_rules.py` (36 tests, exhaustive over all red-flag combinations) and `backend/pytest.ini`. See D16.
 
 ### Changed
 - Pushed the model phase to GitHub. The remote already had a web-created root `README.md` (b590765); merged it in (12ea9ae) with no conflicts.

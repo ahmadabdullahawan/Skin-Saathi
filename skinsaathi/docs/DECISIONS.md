@@ -78,3 +78,8 @@ Failed experiments are included on purpose. Newest entries go at the bottom.
 ## D15. Never commit weights, datasets, or secrets
 **Chose:** Model weights, datasets and `.env` files stay out of Git.
 **Incident:** The ignore rule only covered `model/checkpoints/*.pt`, and moving files into per-run subfolders exposed six 16 MB weight files just before a commit. Caught in review; the rule is now `model/checkpoints/**/*.pt` and verified. Nothing was committed.
+
+## D16. Rule engine: four flags, capped adjustment, never below baseline
+**Chose:** `backend/services/rules.py`. Baseline urgency from the predicted class alone (mel 3; scc, bcc, ack 2; nev, sek 0; abstain 2, per D14). One red flag adds 1, two or more add 2, capped at level 3. Only the four flags named in PLAN.md section 5 (recent change, bleeding or not healing, rapid growth, cancer history) move the level; other questionnaire answers are context only, confirming D14.
+**Why:** PLAN.md requires history can only raise urgency, and mel/bcc/scc/ack can never reach level 0, at any confidence. A fixed cap and a monotone adjustment are the simplest rule that provably satisfies both, and plain code (no learned model) keeps every output traceable to a rule.
+**Evidence:** 36 tests in `backend/tests/test_rules.py`, including an exhaustive check over all 16 red-flag combinations for every class: no combination lowers urgency below baseline, adding a flag to an existing set never lowers the level, and mel/bcc/scc/ack never come out at level 0. All pass.

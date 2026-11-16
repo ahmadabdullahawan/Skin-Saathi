@@ -3,16 +3,17 @@
 What is done, what is next, and where to find it. Updated at the end of each step.
 For the reasoning behind each choice see [DECISIONS.md](DECISIONS.md); for dated changes see [../CHANGELOG.md](../CHANGELOG.md).
 
-_Last updated: 2026-09-21_
+_Last updated: 2026-11-17_
 
 ## Now
 
-Model phase is **finished**. Next up is the rest of the app, starting with the rule engine.
+Model phase is **finished**. Rule engine is built. Next up is the questionnaire content.
 
 ## Done
 
 | Phase | What | Result | Where |
 |---|---|---|---|
+| 5. Rule engine | Model class + red flags -> urgency level (0-3) | 36 tests pass, incl. exhaustive check: history never lowers urgency, mel/bcc/scc/ack never level 0 | `backend/services/rules.py`, `backend/tests/test_rules.py` |
 | 0. Setup | Environment (Python 3.12), plan, architecture doc | Repo + docs | `PLAN.md`, `docs/ARCHITECTURE.md` |
 | 1. Data | HAM10000 split by `lesion_id` | 7,995 / 1,028 / 992 photos, leakage tests | `model/src/splits.py` |
 | 1. Data | PAD-UFES-20 split by `patient_id` | 1,834 / 245 / 219 photos, leakage tests | `model/src/splits.py`, `model/splits/` |
@@ -31,16 +32,15 @@ Model phase is **finished**. Next up is the rest of the app, starting with the r
 
 | # | Task | Notes |
 |---|---|---|
-| 1 | Rule engine + unit tests | Four red flags drive urgency; mel/bcc/scc/akiec never "monitor at home". No API key needed. |
-| 2 | Questionnaire (English + Urdu) | Content in `backend/content/`. |
-| 3 | Out-of-scope image tests | PLAN.md Phase 4 asks for these (blurry, not skin, etc.). **Not done yet.** |
-| 4 | RAG explanation | Choose 3 sources and **check each site's terms first**. Needs the user's OpenAI key in `backend/.env` (never committed, never pasted in chat). |
-| 5 | FastAPI service | Pipeline: quality check, model, temperature, abstention, rules, RAG. |
-| 6 | Frontend | Result page with urgency, confidence or abstention message, sources, disclaimer. |
-| 7 | Model card and honest limitations in README | See the limits table below. |
-| 8 | Fix README file layout | It lists files (`train_ham.py`, `train_pad.py`) that do not match what was built. |
-| 9 | Report results by skin tone | PLAN.md limitation 2. PAD-UFES-20 has a Fitzpatrick column, but it is blank for 35% of rows. |
-| 10 | Decide which README is the real one | GitHub now has two: a root `README.md` (created in the web editor, 188 lines) and `skinsaathi/README.md` (out of date, see task 8). |
+| 1 | Questionnaire (English + Urdu) | Content in `backend/content/`. |
+| 2 | Out-of-scope image tests | PLAN.md Phase 4 asks for these (blurry, not skin, etc.). **Not done yet.** |
+| 3 | RAG explanation | Choose 3 sources and **check each site's terms first**. Needs the user's OpenAI key in `backend/.env` (never committed, never pasted in chat). |
+| 4 | FastAPI service | Pipeline: quality check, model, temperature, abstention, rules, RAG. |
+| 5 | Frontend | Result page with urgency, confidence or abstention message, sources, disclaimer. |
+| 6 | Model card and honest limitations in README | See the limits table below. |
+| 7 | Fix README file layout | It lists files (`train_ham.py`, `train_pad.py`) that do not match what was built. |
+| 8 | Report results by skin tone | PLAN.md limitation 2. PAD-UFES-20 has a Fitzpatrick column, but it is blank for 35% of rows. |
+| 9 | Decide which README is the real one | GitHub now has two: a root `README.md` (created in the web editor, 188 lines) and `skinsaathi/README.md` (out of date, see task 8). |
 
 ## Later, only if time allows
 
