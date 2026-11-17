@@ -8,6 +8,7 @@ Dates are when the work was done. For the reasoning see [docs/DECISIONS.md](docs
 ### Added
 - Project board, decision log and this changelog (`docs/BOARD.md`, `docs/DECISIONS.md`, `CHANGELOG.md`; commit 92c1245).
 - `backend/services/rules.py`: the urgency rule engine (model class + questionnaire red flags -> urgency level 0-3), plus `backend/tests/test_rules.py` (36 tests, exhaustive over all red-flag combinations) and `backend/pytest.ini`. See D16.
+- Questionnaire content, English only for now (Urdu deferred): `backend/content/questionnaire_en.json` (8 questions from PLAN.md section 5) and `backend/services/questionnaire.py`, which derives a pydantic answers model from that content file and extracts the rule engine's red flags from it. `backend/tests/test_questionnaire.py` (8 tests) checks the content's red-flag questions match `rules.RED_FLAGS` exactly, so content and rule engine cannot silently drift apart. See D17.
 
 ### Changed
 - Pushed the model phase to GitHub. The remote already had a web-created root `README.md` (b590765); merged it in (12ea9ae) with no conflicts.

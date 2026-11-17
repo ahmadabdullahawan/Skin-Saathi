@@ -1,0 +1,64 @@
+{
+  "language": "en",
+  "questions": [
+    {
+      "id": "recent_change",
+      "text": "Has it changed in size, shape, or color recently?",
+      "type": "boolean",
+      "red_flag": true
+    },
+    {
+      "id": "bleeding_or_not_healing",
+      "text": "Does it bleed, ooze, or not heal?",
+      "type": "boolean",
+      "red_flag": true
+    },
+    {
+      "id": "rapid_growth",
+      "text": "Is it growing quickly?",
+      "type": "boolean",
+      "red_flag": true
+    },
+    {
+      "id": "itch_or_hurt",
+      "text": "Does it itch or hurt?",
+      "type": "boolean",
+      "red_flag": false
+    },
+    {
+      "id": "duration",
+      "text": "How long has it been there?",
+      "type": "choice",
+      "red_flag": false,
+      "options": [
+        { "value": "under_1_month", "label": "Under 1 month" },
+        { "value": "1_to_6_months", "label": "1 to 6 months" },
+        { "value": "over_6_months", "label": "Over 6 months" }
+      ]
+    },
+    {
+      "id": "cancer_history",
+      "text": "Any previous skin cancer, or skin cancer in your family?",
+      "type": "boolean",
+      "red_flag": true
+    },
+    {
+      "id": "age_group",
+      "text": "Age group",
+      "type": "choice",
+      "red_flag": false,
+      "options": [
+        { "value": "under_30", "label": "Under 30" },
+        { "value": "30_to_50", "label": "30 to 50" },
+        { "value": "50_to_70", "label": "50 to 70" },
+        { "value": "over_70", "label": "Over 70" }
+      ]
+    },
+    {
+      "id": "sun_exposure",
+      "text": "Have you had long-term sun exposure (e.g. outdoor work)?",
+      "type": "boolean",
+      "red_flag": false
+    }
+  ]
+}
